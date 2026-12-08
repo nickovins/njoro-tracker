@@ -155,6 +155,7 @@
   function folderLink(url,label,cls){return isSignedIn()?'<a'+(cls?' class="'+cls+'"':'')+' href="'+esc(url)+'" target="_blank" rel="noopener">'+label+'</a>':''}
   function safeUrl(u){return /^https:\/\/(drive|docs)\.google\.com\//.test(u||'')?u:''}
   function logLink(d,label){var u=isSignedIn()&&safeUrl(d.log);return u?'<a class="log" href="'+esc(u)+'" target="_blank" rel="noopener">'+(label||'Log sheet')+' \u2197</a>':''}
+  function fmtShort(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');if(!m)return '';return (+m[3])+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+m[2]-1]}
   function dayRef(d){var f=fmtDate(d.iso);return 'Day '+d.day+(f?' | '+f:(d.date?' | '+d.date:''))}
   function toMin(t){var m=/(\d{1,2})[:.](\d{2})\s*([ap])?m?/i.exec(t||'');if(!m)return null;var h=+m[1];if(m[3]){h=h%12;if(m[3].toLowerCase()==='p')h+=12}return h*60+ +m[2]}
   function hours(d){
@@ -318,7 +319,7 @@
   }
 
   function seasonSeg(){
-    return '<div class="seg" role="group" aria-label="Season">'+[1,2,3,4].map(function(n){return '<button type="button" data-season="'+n+'" aria-pressed="'+(ui.season===n)+'"><span class="hide-xs">Season </span><span class="show-xs">S</span>'+n+'</button>'}).join('')+'</div>';
+    return '<div class="seg" role="group" aria-label="Season">'+[1,2,3,4].map(function(n){return '<button type="button" data-season="'+n+'" aria-pressed="'+(ui.season===n)+'"><span class="hide-xs">Season&nbsp;</span><span class="show-xs">S</span>'+n+'</button>'}).join('')+'</div>';
   }
   function renderControls(){
     if((ui.view==='post'&&!canNote())||(ui.view==='admin'&&!isAdmin()))ui.view=isSignedIn()?'me':'scenes';
@@ -331,11 +332,14 @@
     if(canNote())vs.push(['post',vlab(ICONS.post,'Post production','Post')]);if(isAdmin())vs.push(['admin',vlab(ICONS.admin,'Activity','Activity')]);
     document.getElementById('views').innerHTML=vs.map(function(v){return '<button type="button" data-view="'+v[0]+'" aria-pressed="'+(ui.view===v[0])+'"'+(v[0]==='me'?' class="metab"':'')+'>'+v[1]+'</button>'}).join('');
     var srch=document.querySelector('.search');if(srch)srch.hidden=ui.view==='post'||ui.view==='admin'||ui.view==='me';
+    var pt=document.getElementById('ptitle'),a1=(ui.season-1)*PER_SEASON+1,b1=ui.season*PER_SEASON;
+    var names={scenes:'Scenes',days:'Daily reports',post:'Post production',admin:'Activity',me:'Your page'};
+    if(pt)pt.innerHTML='<span class="pkick">'+esc(names[ui.view]||'')+'</span>'+(ui.view==='scenes'?'<h2 class="ph">Season '+ui.season+' <small>Episodes '+a1+' to '+b1+'</small></h2>':ui.view==='days'?'<h2 class="ph">Daily reports <small>'+state.days.length+' shoot days</small></h2>':'');
     var f=document.getElementById('filters');
     if(ui.view==='post'||ui.view==='me'){f.innerHTML='';return}
     if(ui.view==='days'){if(!document.getElementById('f-day'))f.innerHTML='<label for="f-day" class="sr">Search daily reports</label><input id="f-day" class="daysearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search reports: day, date, cast, location, scene" value="'+esc(ui.dq||'')+'">';return}
     if(ui.view!=='scenes'){f.innerHTML='';return}
-    f.innerHTML=seasonSeg()+'<label for="f-show" class="sr">Show</label><select id="f-show" autocomplete="off"><option value="all">All scenes</option><option value="board"'+(ui.show==='board'?' selected':'')+'>Board</option><option value="todo"'+(ui.show==='todo'?' selected':'')+'>Not shot yet</option><option value="vo"'+(ui.show==='vo'?' selected':'')+'>VOs to record</option><option value="Check"'+(ui.show==='Check'?' selected':'')+'>Needs a check</option><option value="Pulled"'+(ui.show==='Pulled'?' selected':'')+'>Pulled</option><option value="Reshoot"'+(ui.show==='Reshoot'?' selected':'')+'>Reshoots</option></select>';
+    f.innerHTML=seasonSeg()+'<div class="seg lb" role="group" aria-label="Layout"><button type="button" data-act="view-list" aria-pressed="'+(ui.show!=='board')+'">List</button><button type="button" data-act="view-board" aria-pressed="'+(ui.show==='board')+'">Board</button></div><label for="f-show" class="sr">Show</label><select id="f-show" autocomplete="off"><option value="all">All scenes</option><option value="board"'+(ui.show==='board'?' selected':'')+'>Board</option><option value="todo"'+(ui.show==='todo'?' selected':'')+'>Not shot yet</option><option value="vo"'+(ui.show==='vo'?' selected':'')+'>VOs to record</option><option value="Check"'+(ui.show==='Check'?' selected':'')+'>Needs a check</option><option value="Pulled"'+(ui.show==='Pulled'?' selected':'')+'>Pulled</option><option value="Reshoot"'+(ui.show==='Reshoot'?' selected':'')+'>Reshoots</option></select>';
   }
 
   /* A Continued choice lives on the scene's own line, with a small Undo for the team. */
@@ -494,7 +498,8 @@
       var msg=notShot?'Every scene in the Season '+season+' scripts has been shot.':voMode?'Every VO in the Season '+season+' scripts has been recorded.':'Nothing in Season '+season+' matches this filter.';
       return '<div class="tablewrap">'+head+'<p class="empty">'+esc(msg)+' <button type="button" class="linkbtn" data-act="show-all">Show all scenes</button></p></div>';
     }
-    var html='<div class="tablewrap">'+head+'<table'+(ui.openEp&&eps.indexOf(ui.openEp)>=0?' class="hasopen"':'')+'>'+(notShot||voMode?'':HEAD)+'<tbody>';
+    var html='<div class="tablewrap epl">'+head+'<table'+(ui.openEp&&eps.indexOf(ui.openEp)>=0?' class="hasopen"':'')+'>'+(notShot||voMode?'':HEAD)+'<tbody>'
+      +'<tr class="colhead" aria-hidden="true"><td colspan="4"><div class="grprow"><span class="ch1">Episode</span><span class="ch2">Scenes</span><span class="ch3">Picture</span><span class="ch4">Audio</span><span class="ch5">Script</span></div></td></tr>';
     eps.forEach(function(ep){
       var g=by[ep]||[],open=ui.openEp===ep,pr=progress(ep,all),sc=scriptFor(ep),sub;
       if(pr)sub=(pr.left.length||pr.part.length?'':'<span class="prog done"><span class="tick" aria-hidden="true">\u2713</span>All shot</span>');
@@ -1035,7 +1040,7 @@
   }
   /* Not sure? Open either day's report to fix a wrong scene number. */
   function editBtns(it){
-    return '<span class="rpedit"><span class="muted">Edit report:</span>'
+    return '<span class="rpedit"><span class="muted">Edit:</span>'
       +(it.first?'<button type="button" class="btn small" data-act="edit-day" data-day="'+it.first.day+'">Day '+it.first.day+'</button>':'')
       +'<button type="button" class="btn small" data-act="edit-day" data-day="'+it.day.day+'">Day '+it.day.day+'</button></span>';
   }
@@ -1045,10 +1050,11 @@
     var ed=isEditor(),html='<section class="repeats'+(r.pending.length?' pending':'')+(ui.rpOpen?' rpopen':'')+'" aria-label="Repeated scenes">'
       +'<button type="button" class="rpphone" data-act="rp-toggle" aria-expanded="'+!!ui.rpOpen+'"><span class="rpn">'+r.pending.length+'</span><span>Repeated scene'+(r.pending.length===1?'':'s')+' to decide</span><span class="rpchev" aria-hidden="true">\u203A</span></button>';
     if(r.pending.length){
-      html+='<div class="rphead"><b>'+r.pending.length+' repeated scene'+(r.pending.length===1?'':'s')+' to check</b>'
-        +'<span>Logged on two days. <b>Reshoot</b>: shot again on purpose. <b>Duplicate</b>: logged twice by mistake, only the first day counts. <b>Continued</b>: the same scene finished on another day, like a phone-call voice over. Not sure, or a wrong scene number? <b>Edit</b> the report.</span></div><ul class="rplist">'
+      html+='<div class="rphead"><b>'+r.pending.length+' repeated scene'+(r.pending.length===1?'':'s')+' need'+(r.pending.length===1?'s':'')+' a decision</b>'
+        +'<span><button type="button" class="linkbtn rphelp" data-act="rp-help" aria-expanded="'+!!ui.rpHelp+'">What do these mean?</button></span>'
+        +(ui.rpHelp?'<span class="rphelptxt"><b>Reshoot</b>: shot again on purpose. <b>Duplicate</b>: logged twice by mistake, only the first day counts. <b>Continued</b>: the same scene finished on another day, like a phone-call VO. Wrong scene number? Edit the report.</span>':'')+'</div><ul class="rplist">'
         +r.pending.map(function(it){
-          return '<li><div class="rpwhat"><span class="mono rpsc">'+esc(it.key)+'</span><span>First on <b>'+esc(it.first?dayRef(it.first):'an earlier day')+'</b>, again on <b>'+esc(dayRef(it.day))+'</b>'+(it.note?' <span class="muted">('+esc(it.note)+')</span>':'')+'</span></div>'
+          return '<li><div class="rpwhat"><span class="mono rpsc">'+esc(it.key)+'</span><span>Day '+(it.first?it.first.day:'?')+' <span class="muted">'+esc(it.first?fmtShort(it.first.iso):'')+'</span> and Day '+it.day.day+' <span class="muted">'+esc(fmtShort(it.day.iso))+'</span>'+(it.note?' <span class="muted">('+esc(it.note)+')</span>':'')+'</span></div>'
             +(ed?'<div class="rpacts"><button type="button" class="btn small rpre" data-decide="Reshoot" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Reshoot</button><button type="button" class="btn small rpdup" data-decide="Duplicate" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Duplicate</button>'+'<button type="button" class="btn small rpcont" data-decide="Continued" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Continued</button>'+editBtns(it)+'</div>'
               :'<span class="muted rpsign">Sign in to decide</span>')+'</li>';
         }).join('')+'</ul>';
@@ -1606,16 +1612,18 @@
       '<aside class="side"><header class="mast"><div class="plate"><img src="logo.webp" alt="Njoro wa Uba" width="230" height="144">'
       +'<div class="right"><h1 class="kicker"><span class="sr">Njoro wa Uba </span>Scene Tracker</h1><div class="acts" id="acts"></div></div></div>'
       +'<dl class="stats" id="stats"></dl></header>'
-      +'<nav class="sidenav" aria-label="Main"><div class="seg" role="group" aria-label="View" id="views"></div></nav></aside>'
+      +'<nav class="sidenav" aria-label="Main"><div class="seg" role="group" aria-label="View" id="views"></div></nav>'
+      +'<p class="sync" id="sync" role="status"></p>'
+      +'<div class="sidefoot" id="sidefoot"></div></aside>'
       +'<div class="content">'
       +'<div id="installhint"></div>'
-      +'<p class="sync" id="sync" role="status"></p>'
+      +'<div class="pagehead"><div class="ptitle" id="ptitle"></div>'
       +'<section class="search"><div class="searchgrid">'
-      +'<div><label for="q">Episode and scene</label><input id="q" type="text" inputmode="text" placeholder="e.g. 7/4" autocomplete="off" spellcheck="false">'
+      +'<div><label for="q">Episode and scene</label><input id="q" type="search" inputmode="text" placeholder="Scene, e.g. 7/4" autocomplete="off" spellcheck="false">'
       +'<p class="hint">Type <span class="mono">7/4</span> for Episode 7, Scene 4, or <span class="mono">7</span> for the whole episode.</p></div>'
-      +'<div><label for="loc">Location</label><input id="loc" type="text" placeholder="e.g. Ruaka, Upperhill, hotel" autocomplete="off">'
+      +'<div><label for="loc">Location</label><input id="loc" type="search" placeholder="Location" autocomplete="off">'
       +'<p class="hint">Finds the shoot days at a location, even with typos. Use it to track down unlogged establishing shots.</p></div>'
-      +'</div><div id="answer"></div></section>'
+      +'</div></section></div><div id="answer"></div>'
       +'<div class="bar"><div class="filters" id="filters"></div></div>'
       +'<div id="main"></div>'
       +'<p class="foot" id="foot"></p></div>';
@@ -1661,6 +1669,10 @@
             +'<button type="button" role="menuitem" data-act="logout" class="del"><b>Sign out</b><span>On this device</span></button></div>':'')+'</div>'
         :'<button type="button" class="btn ghost wide" data-act="login"><span aria-hidden="true">\uD83D\uDD12</span> Sign in</button>'):'');
     document.getElementById('stats').innerHTML+=signed?'<div class="mode">Signed in</div>':'';
+    var sf=document.getElementById('sidefoot');
+    if(sf)sf.innerHTML=(signed?'<div class="sflinks">'+folderLink(LOG_FOLDER,'Log sheets \u2197')+(SCRIPTS_FOLDER?folderLink(SCRIPTS_FOLDER,'Scripts \u2197'):'')+'</div>':'')
+      +(SCRIPT_URL?(signed?'<div class="sfacct"><button type="button" class="sfme" data-view="me">'+badge(myProfile().animal,'sm')+'<span><b>'+esc(myProfile().name)+'</b><small>'+(isEditor()?'Admin':isProducer()?'Producer':'View only')+(auth.idle>=1440?' \u00b7 signed in for '+esc(idleWords()):'')+'</small></span></button><button type="button" class="linkbtn sfout" data-act="logout">Sign out</button></div>'
+        :'<button type="button" class="sfsign" data-act="login">Sign in</button>'):'');
     document.getElementById('foot').innerHTML='Created by Nicholas Kibathi';
     var hint=document.getElementById('installhint'),dismissed=false;
     try{dismissed=localStorage.getItem('njw-ios-hint')==='1'}catch(e){}
@@ -1719,6 +1731,8 @@
     if(ui.menu||ui.acct){ui.menu=false;ui.acct=false;renderHeader()}
     if(act==='drive'){checkDrive();return}
     if(act==='show-decided'){ui.showDecided=!ui.showDecided;renderMain();return}
+    if(act==='view-board'||act==='view-list'){ui.show=act==='view-board'?'board':'all';renderControls();renderMain();return}
+    if(act==='rp-help'){ui.rpHelp=!ui.rpHelp;renderMain();return}
     if(act==='rp-toggle'){ui.rpOpen=!ui.rpOpen;renderMain();return}
     if(act==='open-day'){ui.view='days';ui.openDay=+b.dataset.day;renderControls();renderMain();window.scrollTo(0,0);return}
     if(act==='board-open'){var be=+b.dataset.bep;ui.show='all';ui.openEp=be;renderControls();renderMain();var gr=document.querySelector('button.grpbtn[data-ep="'+be+'"]');if(gr&&gr.scrollIntoView)gr.scrollIntoView({block:'start'});return}
