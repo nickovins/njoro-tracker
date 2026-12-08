@@ -437,8 +437,11 @@
         +'<div class="pnums"><div><b>'+n+'</b><span>scene'+(n===1?'':'s')+'</span></div>'+(last.pages?'<div><b>'+esc(pageNum(last.pages)?String(pageNum(last.pages)):last.pages)+'</b><span>pages</span></div>':'')+(hr?'<div><b>'+esc(hr)+'</b><span>call to wrap</span></div>':'')+'</div>'
         +'<button type="button" class="plink" data-act="open-day" data-day="'+last.day+'">Open the report \u2192</button></section>';}
     if(r.pending.length)h+='<section class="pcard prep"><b class="prh">'+r.pending.length+' repeat'+(r.pending.length===1?'':'s')+' to decide</b>'
-      +r.pending.map(function(it){return '<div class="pri"><b class="mono">'+esc(it.key)+'</b><span>Day '+(it.first?it.first.day:'?')+' and Day '+it.day.day+'</span></div>'}).join('')
-      +'<button type="button" class="pdecide" data-act="decide-now">Decide now</button></section>';
+      +r.pending.map(function(it){return '<div class="pri"><b class="mono">'+esc(it.key)+'</b><span>Day '+(it.first?it.first.day:'?')+' and Day '+it.day.day+'</span>'
+        +(isEditor()?'<div class="practs"><button type="button" class="prb re" data-decide="Reshoot" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Reshoot</button><button type="button" class="prb" data-decide="Duplicate" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Duplicate</button><button type="button" class="prb" data-decide="Continued" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Continued</button></div>'
+          +'<div class="pred"><span>Edit:</span>'+(it.first?'<button type="button" class="linkbtn" data-act="edit-day" data-day="'+it.first.day+'">Day '+it.first.day+'</button>':'')+'<button type="button" class="linkbtn" data-act="edit-day" data-day="'+it.day.day+'">Day '+it.day.day+'</button></div>'
+          :'')+'</div>'}).join('')
+      +(isEditor()?'<button type="button" class="linkbtn prhelp" data-act="rp-help" aria-expanded="'+!!ui.rpHelp+'">What do these mean?</button>'+(ui.rpHelp?'<p class="prhelptxt"><b>Reshoot</b>: shot again on purpose. <b>Duplicate</b>: logged twice by mistake, only the first day counts. <b>Continued</b>: the same scene finished on another day, like a phone-call VO.</p>':''):'<p class="prhelptxt">Sign in to decide.</p>')+'</section>';
     h+='<section class="pcard"><b class="pgh">Season '+ui.season+' at a glance</b>'
       +'<div class="pgl"><span>Episodes all shot</span><b>'+f.done+' of '+(f.eps||PER_SEASON)+'</b></div>'
       +'<div class="pgl"><span>Scenes to shoot</span><b class="'+(f.left?'red':'ok')+'">'+f.left+'</b></div>'
