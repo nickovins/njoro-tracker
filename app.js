@@ -234,7 +234,7 @@
         if(/re-?shoot/i.test(line)){mode='shot';secTag='Reshoot';return}
         if(/pulled/i.test(line)){mode='shot';secTag='Pulled';return}
         if(/\bv\.?\s?o'?s?\b|voice[\s-]?over/i.test(line)){mode='shot';secTag='VO';return}
-        if(/dropped|not shot|already|moved|carried|postponed|cancel/i.test(line)){mode='skip';secTag='';return}
+        if(/dropped|not shot|already|moved|carried|postponed|cancel|om+it+ed|omit|cut from|removed/i.test(line)){mode='skip';secTag='';return}
         if(/scenes?/i.test(line)){mode='shot';secTag='';return}
       }
       /* "Wrap: 6:35PM", and the typos seen in real reports: "Wrap: PM 6:35PM" (Day 37 on), "11: 43PM", "18:20PM", "7.03 PM", "6:51 PM" */
