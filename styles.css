@@ -1191,3 +1191,5 @@ tr.grp td .nil{color:#9BB3A0}
   :root[data-theme="dark"] .prb.re{background:var(--deep);color:#fff;border-color:var(--deep)}
   :root[data-theme="dark"] .pred,:root[data-theme="dark"] .prhelptxt{color:#D8C9A0}
 }
+/* v49: on computers the repeats strip never shows; decide in the side panel (Scenes and Daily reports) */
+@media (min-width:1200px){#main>.repeats{display:none!important}}

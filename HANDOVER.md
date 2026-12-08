@@ -85,7 +85,7 @@ Full handover doc for Nick: https://claude.ai/code/artifact/fe5468f1-15f3-4790-a
 - Scopes: spreadsheets.currentonly, drive.readonly, drive.file, script.scriptapp, script.external_request (Drive export only). No Gmail.
 
 ## Rules
-- Bump sw.js VERSION and index.html ?v= on each release (now njw-v48 / v=48).
+- Bump sw.js VERSION and index.html ?v= on each release (now njw-v49 / v=49).
 - Commit as Nick Kibathi <nicholaskibathi@gmail.com>. Test with Playwright at 390 px and 1280 px.
 - Never ask for or store the passcode or anyone's password. Plain language, no em/en dashes, honest pushback.
 
@@ -97,3 +97,4 @@ Full handover doc for Nick: https://claude.ai/code/artifact/fe5468f1-15f3-4790-a
 - 08.12.2026 app v46: closer to mockup A. Sidebar: logo, Daily reports menu (editors), nav without the Me item, sync status (#sync moved into .side, under Activity), footer with Log sheets / Scripts links and the account card (#sidefoot: opens Your page, Sign out). Content: page head (#ptitle kicker + 'Season N Episodes a to b') with compact search, List | Board toggle (view-list / view-board) beside the season picker, compact repeats ('What do these mean?' toggles the help, ui.rpHelp; short dates via fmtShort), episode list as a plain card with column headings (tr.colhead: Episode, Scenes, Picture, Audio, Script) and no row tint.
 - 08.12.2026 app v47: right side panel on Scenes (List and Board), >=1200px: latest day card, repeats to decide (Decide now scrolls to the repeats strip and flashes it), Season at a glance incl. missing reports (renderPanel, #rpanel in .mainwrap). Panel button (PANEL_ICON) hides it; hidden state in localStorage njw-panel; the KPI tiles show only while the panel is hidden. Log sheets / Scripts are links under Daily reports in the sidebar nav (.navsubs, signed in only).
 - 08.12.2026 app v48: while the side panel shows (>=1200px, Scenes), the repeats strip above the list is hidden; the panel's repeats card carries Reshoot / Duplicate / Continued (data-decide), Edit Day links and the help toggle. Panel hidden, narrower screens, phones and Daily reports keep the strip.
+- 08.12.2026 app v49: on screens >=1200px the repeats strip never shows on any page, panel open or hidden; decide in the side panel, which now also shows on Daily reports. When hidden, a panel button on Scenes and Daily reports brings it back. Under 1200px and phones keep the strip / repeats button (no panel there).

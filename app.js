@@ -428,7 +428,7 @@
   var PANEL_ICON='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
   /* Right side panel (mockups A and B): latest day, repeats to decide, season at a glance. Desktop only; hide or show with the panel button. */
   function renderPanel(){
-    if(ui.view!=='scenes'||ui.panelHidden)return '';
+    if((ui.view!=='scenes'&&ui.view!=='days')||ui.panelHidden)return '';
     var all=takes(),f=seasonFigures(ui.season,all),last=daysAsc().slice(-1)[0],r=repeatList(),md=missingDays();
     var wd=function(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date(+m[1],+m[2]-1,+m[3]).getDay()]+' '+fmtShort(iso).toUpperCase():''};
     var h='<div class="rphd"><span>At a glance</span><button type="button" class="pnlbtn" data-act="panel-hide" aria-label="Hide side panel" title="Hide panel">'+PANEL_ICON+'</button></div>';
@@ -600,11 +600,12 @@
   function renderDays(){
     var kw=locQuery(),days=kw?locHits(kw).reverse():daysAsc().reverse();
     var dq=(ui.dq||'').trim();
+    var showBtn=ui.panelHidden?'<button type="button" class="pnlbtn pnlshow" data-act="panel-show" aria-label="Show side panel" title="Show panel">'+PANEL_ICON+'</button>':'';
     if(dq){days=days.filter(function(d){return dayHit(d,dq)});if(!days.length)return '<div class="tablewrap"><p class="empty">No daily report matches “'+esc(dq)+'”. <button type="button" class="linkbtn" data-act="dq-clear">Clear search</button></p></div>'}
     if(kw&&!days.length)return '';
     if(!days.length)return '<div class="tablewrap"><p class="empty">No daily reports logged yet.</p></div>';
     var miss=daysAsc().filter(logMissing);
-    var html=(!kw&&!dq?missingBar():'')+(dq?'<p class="dqcount muted">'+days.length+' day'+(days.length===1?'':'s')+' match “'+esc(dq)+'” <button type="button" class="linkbtn" data-act="dq-clear">Clear</button></p>':'')+(miss.length&&!kw&&!dq?'<div class="logwarn" role="status"><strong>'+(miss.length===1?'1 day is':miss.length+' days are')+' missing a log sheet:</strong> '+miss.map(function(d){return 'Day '+d.day}).join(', ')
+    var html=showBtn+(!kw&&!dq?missingBar():'')+(dq?'<p class="dqcount muted">'+days.length+' day'+(days.length===1?'':'s')+' match “'+esc(dq)+'” <button type="button" class="linkbtn" data-act="dq-clear">Clear</button></p>':'')+(miss.length&&!kw&&!dq?'<div class="logwarn" role="status"><strong>'+(miss.length===1?'1 day is':miss.length+' days are')+' missing a log sheet:</strong> '+miss.map(function(d){return 'Day '+d.day}).join(', ')
         +'. Upload the PDF named like <span class="mono">Day '+miss[0].day+' '+esc(fmtDate(miss[0].iso).replace(/^0/,'').replace(/\.0/,'.'))+'.pdf</span> to the '+(isSignedIn()?folderLink(LOG_FOLDER,'log sheets folder \u2197'):'log sheets folder')+'. It links by itself.</div>':'')
       +'<div class="tablewrap"><table class="daytbl"><thead><tr><th>Shoot day</th><th>Location</th><th class="num hide-sm">Scenes</th><th class="num hide-sm">Pages</th><th class="num hide-sm">Call to wrap</th></tr></thead><tbody>';
     days.forEach(function(d){
