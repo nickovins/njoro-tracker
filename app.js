@@ -328,9 +328,10 @@
     var md=missingDays().length,tc=md?' <span class="tabcount" title="'+md+' shoot day'+(md===1?'':'s')+' with no report">'+md+'</span>':'';
     function vlab(icon,long,short){return '<span class="vi" aria-hidden="true">'+icon+'</span><span class="vl">'+long+'</span><span class="vs" aria-hidden="true">'+short+'</span>'}
     var vs=[['scenes',vlab(ICONS.scenes,'Scenes','Scenes')],['days',vlab(ICONS.days,'Daily reports','Reports')+tc]];
+    var subs=isSignedIn()?'<div class="navsubs">'+folderLink(LOG_FOLDER,'Log sheets \u2197','navsub')+(SCRIPTS_FOLDER?folderLink(SCRIPTS_FOLDER,'Scripts \u2197','navsub'):'')+'</div>':'';
     if(isSignedIn())vs.push(['me','<span class="vi" aria-hidden="true">'+badge(myProfile().animal,'sm')+'</span><span class="vl"><span class="metxt">Signed in as </span>'+esc(myProfile().name)+'</span><span class="vs" aria-hidden="true">Me</span>']);
     if(canNote())vs.push(['post',vlab(ICONS.post,'Post production','Post')]);if(isAdmin())vs.push(['admin',vlab(ICONS.admin,'Activity','Activity')]);
-    document.getElementById('views').innerHTML=vs.map(function(v){return '<button type="button" data-view="'+v[0]+'" aria-pressed="'+(ui.view===v[0])+'"'+(v[0]==='me'?' class="metab"':'')+'>'+v[1]+'</button>'}).join('');
+    document.getElementById('views').innerHTML=vs.map(function(v){return '<button type="button" data-view="'+v[0]+'" aria-pressed="'+(ui.view===v[0])+'"'+(v[0]==='me'?' class="metab"':'')+'>'+v[1]+'</button>'+(v[0]==='days'?subs:'')}).join('');
     var srch=document.querySelector('.search');if(srch)srch.hidden=ui.view==='post'||ui.view==='admin'||ui.view==='me';
     var pt=document.getElementById('ptitle'),a1=(ui.season-1)*PER_SEASON+1,b1=ui.season*PER_SEASON;
     var names={scenes:'Scenes',days:'Daily reports',post:'Post production',admin:'Activity',me:'Your page'};
@@ -423,6 +424,28 @@
   }
   var HEAD='<thead><tr><th>Scene</th><th>Shot on</th><th class="hide-sm">Location</th><th class="hide-sm">Notes</th></tr></thead>';
   /* Scenes, one season at a time: 13 episodes, numbered 1 to 52 the same way as Post production. */
+  try{ui.panelHidden=localStorage.getItem('njw-panel')==='hidden'}catch(e){}
+  var PANEL_ICON='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
+  /* Right side panel (mockups A and B): latest day, repeats to decide, season at a glance. Desktop only; hide or show with the panel button. */
+  function renderPanel(){
+    if(ui.view!=='scenes'||ui.panelHidden)return '';
+    var all=takes(),f=seasonFigures(ui.season,all),last=daysAsc().slice(-1)[0],r=repeatList(),md=missingDays();
+    var wd=function(iso){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(iso||'');return m?['SUN','MON','TUE','WED','THU','FRI','SAT'][new Date(+m[1],+m[2]-1,+m[3]).getDay()]+' '+fmtShort(iso).toUpperCase():''};
+    var h='<div class="rphd"><span>At a glance</span><button type="button" class="pnlbtn" data-act="panel-hide" aria-label="Hide side panel" title="Hide panel">'+PANEL_ICON+'</button></div>';
+    if(last){var n=entriesOf(last).length,hr=hours(last);
+      h+='<section class="pcard"><span class="pkicker">Latest \u00b7 Day '+last.day+(last.iso?' \u00b7 '+wd(last.iso):'')+'</span><b class="ploc">'+esc(last.location||'')+'</b>'
+        +'<div class="pnums"><div><b>'+n+'</b><span>scene'+(n===1?'':'s')+'</span></div>'+(last.pages?'<div><b>'+esc(pageNum(last.pages)?String(pageNum(last.pages)):last.pages)+'</b><span>pages</span></div>':'')+(hr?'<div><b>'+esc(hr)+'</b><span>call to wrap</span></div>':'')+'</div>'
+        +'<button type="button" class="plink" data-act="open-day" data-day="'+last.day+'">Open the report \u2192</button></section>';}
+    if(r.pending.length)h+='<section class="pcard prep"><b class="prh">'+r.pending.length+' repeat'+(r.pending.length===1?'':'s')+' to decide</b>'
+      +r.pending.map(function(it){return '<div class="pri"><b class="mono">'+esc(it.key)+'</b><span>Day '+(it.first?it.first.day:'?')+' and Day '+it.day.day+'</span></div>'}).join('')
+      +'<button type="button" class="pdecide" data-act="decide-now">Decide now</button></section>';
+    h+='<section class="pcard"><b class="pgh">Season '+ui.season+' at a glance</b>'
+      +'<div class="pgl"><span>Episodes all shot</span><b>'+f.done+' of '+(f.eps||PER_SEASON)+'</b></div>'
+      +'<div class="pgl"><span>Scenes to shoot</span><b class="'+(f.left?'red':'ok')+'">'+f.left+'</b></div>'
+      +'<div class="pgl"><span>VOs to record</span><b class="'+(f.vo?'amb':'ok')+'">'+f.vo+'</b></div>'
+      +'<div class="pgl"><span>Missing reports</span><b class="'+(md.length?'red':'ok')+'">'+(md.length?'Day '+md.join(', '):'None')+'</b></div></section>';
+    return h;
+  }
   var ICONS={
     scenes:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>',
     days:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
@@ -439,7 +462,7 @@
   function renderKpis(){
     if(ui.show==='board')return '';
     var all=takes(),f=seasonFigures(ui.season,all),last=daysAsc().slice(-1)[0];
-    var tiles='<section class="kpis" aria-label="Season '+ui.season+' at a glance">'
+    var tiles=(ui.panelHidden?'<button type="button" class="pnlbtn pnlshow" data-act="panel-show" aria-label="Show side panel" title="Show panel">'+PANEL_ICON+'</button>':'')+'<section class="kpis'+(ui.panelHidden?'':' withpanel')+'" aria-label="Season '+ui.season+' at a glance">'
       +'<div class="kpi"><span>Episodes fully shot</span><b>'+f.done+' <small>of '+(f.eps||PER_SEASON)+'</small></b></div>'
       +'<div class="kpi"><span>Scenes still to shoot</span><b class="'+(f.left?'red':'ok')+'">'+f.left+'</b></div>'
       +'<div class="kpi"><span>VOs to record</span><b class="'+(f.vo?'amb':'ok')+'">'+f.vo+'</b></div>'
@@ -1625,7 +1648,7 @@
       +'<p class="hint">Finds the shoot days at a location, even with typos. Use it to track down unlogged establishing shots.</p></div>'
       +'</div></section></div><div id="answer"></div>'
       +'<div class="bar"><div class="filters" id="filters"></div></div>'
-      +'<div id="main"></div>'
+      +'<div class="mainwrap"><div id="main"></div><aside class="rpanel" id="rpanel" aria-label="Side panel"></aside></div>'
       +'<p class="foot" id="foot"></p></div>';
     document.getElementById('q').addEventListener('input',function(){if(this.value){document.getElementById('loc').value='';ui.view='scenes';var pq=parseQuery(),pe=pq&&pq.type==='ep'?pq.ep:(pq&&pq.type==='scene'?+pq.key.split('/')[0]:0);if(pe>=1&&pe<=EPISODES)setSeason(seasonOf(pe));renderControls()}renderAnswer();renderMain()});
     document.getElementById('loc').addEventListener('input',function(){if(this.value){document.getElementById('q').value='';ui.view='days';var h=locHits(this.value.trim());ui.openDay=h.length===1?h[0].day:null;renderControls()}renderAnswer();renderMain()});
@@ -1670,8 +1693,7 @@
         :'<button type="button" class="btn ghost wide" data-act="login"><span aria-hidden="true">\uD83D\uDD12</span> Sign in</button>'):'');
     document.getElementById('stats').innerHTML+=signed?'<div class="mode">Signed in</div>':'';
     var sf=document.getElementById('sidefoot');
-    if(sf)sf.innerHTML=(signed?'<div class="sflinks">'+folderLink(LOG_FOLDER,'Log sheets \u2197')+(SCRIPTS_FOLDER?folderLink(SCRIPTS_FOLDER,'Scripts \u2197'):'')+'</div>':'')
-      +(SCRIPT_URL?(signed?'<div class="sfacct"><button type="button" class="sfme" data-view="me">'+badge(myProfile().animal,'sm')+'<span><b>'+esc(myProfile().name)+'</b><small>'+(isEditor()?'Admin':isProducer()?'Producer':'View only')+(auth.idle>=1440?' \u00b7 signed in for '+esc(idleWords()):'')+'</small></span></button><button type="button" class="linkbtn sfout" data-act="logout">Sign out</button></div>'
+    if(sf)sf.innerHTML=(SCRIPT_URL?(signed?'<div class="sfacct"><button type="button" class="sfme" data-view="me">'+badge(myProfile().animal,'sm')+'<span><b>'+esc(myProfile().name)+'</b><small>'+(isEditor()?'Admin':isProducer()?'Producer':'View only')+(auth.idle>=1440?' \u00b7 signed in for '+esc(idleWords()):'')+'</small></span></button><button type="button" class="linkbtn sfout" data-act="logout">Sign out</button></div>'
         :'<button type="button" class="sfsign" data-act="login">Sign in</button>'):'');
     document.getElementById('foot').innerHTML='Created by Nicholas Kibathi';
     var hint=document.getElementById('installhint'),dismissed=false;
@@ -1696,6 +1718,9 @@
     var m=document.getElementById('main');
     if(ui.view==='admin'){m.innerHTML=renderAdmin();return}
     if(ui.view==='me'){m.innerHTML=renderMe();return}
+    var rp=document.getElementById('rpanel'),pn=renderPanel();
+    if(rp){rp.innerHTML=pn;rp.hidden=!pn}
+    var mw=document.querySelector('.mainwrap');if(mw)mw.classList.toggle('haspanel',!!pn);
     var qv=document.getElementById('q');
     m.innerHTML=(ui.view==='scenes'&&!(qv&&qv.value.trim())?renderKpis():'')+(ui.view==='scenes'&&isEditor()?missingBar():'')+renderRepeats()+(ui.view==='scenes'?renderScenes():renderDays());
   }
@@ -1732,6 +1757,8 @@
     if(act==='drive'){checkDrive();return}
     if(act==='show-decided'){ui.showDecided=!ui.showDecided;renderMain();return}
     if(act==='view-board'||act==='view-list'){ui.show=act==='view-board'?'board':'all';renderControls();renderMain();return}
+    if(act==='panel-hide'||act==='panel-show'){ui.panelHidden=act==='panel-hide';try{localStorage.setItem('njw-panel',ui.panelHidden?'hidden':'shown')}catch(e){}renderMain();return}
+    if(act==='decide-now'){var rs=document.querySelector('.repeats');if(rs){rs.scrollIntoView({block:'start',behavior:'smooth'});rs.classList.remove('flash');void rs.offsetWidth;rs.classList.add('flash')}return}
     if(act==='rp-help'){ui.rpHelp=!ui.rpHelp;renderMain();return}
     if(act==='rp-toggle'){ui.rpOpen=!ui.rpOpen;renderMain();return}
     if(act==='open-day'){ui.view='days';ui.openDay=+b.dataset.day;renderControls();renderMain();window.scrollTo(0,0);return}
