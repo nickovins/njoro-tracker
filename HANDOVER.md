@@ -85,7 +85,7 @@ Full handover doc for Nick: https://claude.ai/code/artifact/fe5468f1-15f3-4790-a
 - Scopes: spreadsheets.currentonly, drive.readonly, drive.file, script.scriptapp, script.external_request (Drive export only). No Gmail.
 
 ## Rules
-- Bump sw.js VERSION and index.html ?v= on each release (now njw-v43 / v=43).
+- Bump sw.js VERSION and index.html ?v= on each release (now njw-v45 / v=45).
 - Commit as Nick Kibathi <nicholaskibathi@gmail.com>. Test with Playwright at 390 px and 1280 px.
 - Never ask for or store the passcode or anyone's password. Plain language, no em/en dashes, honest pushback.
 
@@ -93,3 +93,4 @@ Full handover doc for Nick: https://claude.ai/code/artifact/fe5468f1-15f3-4790-a
 
 - 08.12.2026 (app v43, robot v21): sign-ins last 7 days (SESSION_DAYS; Script Property SESSIONS holds token digests, because CacheService keeps 6 h at most; signoutAll clears it). Decided repeats leave the repeats box; Reshoot/Duplicate/Continued tag plus Undo on the scene line (contUndo). Missing shoot day numbers (missingDays: gaps below the newest day): red count on the Daily reports tab, banner on Daily reports, and on Scenes for the admin. Daily reports search (#f-day, ui.dq, dayHit: day number, scene, date, cast, location, any word). Time lines accept the typos in real reports: "Wrap: PM 6:35PM" (Day 37 on), "11: 43PM", "18:20PM", "6:51 PM".
 - App v44: "Ommitted / Omitted Scenes" sections are left out (Day 40 listed 19/18 and 19/20 as shot before).
+- 08.12.2026 app v45: new layout. Desktop (>=1000px) = design A: green sidebar (.side: logo, acts, #views as vertical nav), KPI tiles (renderKpis: episodes fully shot, scenes to shoot, VOs to record, latest report), episode rows with progress bar (.epbar) and Picture (.cpic) / Audio (.caud) columns. Phones (<=700px) = design C: compact header, latest call sheet card (.callsheet), repeats collapse to one button (ui.rpOpen, data-act rp-toggle), round episode badges (.epbadge), bottom tab bar (#views fixed). Show menu gets Board (renderBoard, design B): one box per script scene, red to shoot, hatched estab/flashback, amber underline for a pending VO; tap a row to open the episode (board-open). Mockups: https://claude.ai/artifact/P3YvyrhhmEP7CMRDSakaKr

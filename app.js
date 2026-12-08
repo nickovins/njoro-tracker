@@ -324,16 +324,18 @@
     if((ui.view==='post'&&!canNote())||(ui.view==='admin'&&!isAdmin()))ui.view=isSignedIn()?'me':'scenes';
     if(ui.view==='me'&&!isSignedIn())ui.view='scenes';
     try{document.body.setAttribute('data-view',ui.view)}catch(e){}
-    var md=missingDays().length,vs=[['scenes','Scenes'],['days','Daily reports'+(md?' <span class="tabcount" title="'+md+' shoot day'+(md===1?'':'s')+' with no report">'+md+'</span>':'')]];
-    if(isSignedIn())vs.push(['me',badge(myProfile().animal,'sm')+'<span class="metxt">Signed in as </span>'+esc(myProfile().name)]);
-    if(canNote())vs.push(['post','Post production']);if(isAdmin())vs.push(['admin','Activity']);
+    var md=missingDays().length,tc=md?' <span class="tabcount" title="'+md+' shoot day'+(md===1?'':'s')+' with no report">'+md+'</span>':'';
+    function vlab(icon,long,short){return '<span class="vi" aria-hidden="true">'+icon+'</span><span class="vl">'+long+'</span><span class="vs" aria-hidden="true">'+short+'</span>'}
+    var vs=[['scenes',vlab(ICONS.scenes,'Scenes','Scenes')],['days',vlab(ICONS.days,'Daily reports','Reports')+tc]];
+    if(isSignedIn())vs.push(['me','<span class="vi" aria-hidden="true">'+badge(myProfile().animal,'sm')+'</span><span class="vl"><span class="metxt">Signed in as </span>'+esc(myProfile().name)+'</span><span class="vs" aria-hidden="true">Me</span>']);
+    if(canNote())vs.push(['post',vlab(ICONS.post,'Post production','Post')]);if(isAdmin())vs.push(['admin',vlab(ICONS.admin,'Activity','Activity')]);
     document.getElementById('views').innerHTML=vs.map(function(v){return '<button type="button" data-view="'+v[0]+'" aria-pressed="'+(ui.view===v[0])+'"'+(v[0]==='me'?' class="metab"':'')+'>'+v[1]+'</button>'}).join('');
     var srch=document.querySelector('.search');if(srch)srch.hidden=ui.view==='post'||ui.view==='admin'||ui.view==='me';
     var f=document.getElementById('filters');
     if(ui.view==='post'||ui.view==='me'){f.innerHTML='';return}
     if(ui.view==='days'){if(!document.getElementById('f-day'))f.innerHTML='<label for="f-day" class="sr">Search daily reports</label><input id="f-day" class="daysearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search reports: day, date, cast, location, scene" value="'+esc(ui.dq||'')+'">';return}
     if(ui.view!=='scenes'){f.innerHTML='';return}
-    f.innerHTML=seasonSeg()+'<label for="f-show" class="sr">Show</label><select id="f-show" autocomplete="off"><option value="all">All scenes</option><option value="todo"'+(ui.show==='todo'?' selected':'')+'>Not shot yet</option><option value="vo"'+(ui.show==='vo'?' selected':'')+'>VOs to record</option><option value="Check"'+(ui.show==='Check'?' selected':'')+'>Needs a check</option><option value="Pulled"'+(ui.show==='Pulled'?' selected':'')+'>Pulled</option><option value="Reshoot"'+(ui.show==='Reshoot'?' selected':'')+'>Reshoots</option></select>';
+    f.innerHTML=seasonSeg()+'<label for="f-show" class="sr">Show</label><select id="f-show" autocomplete="off"><option value="all">All scenes</option><option value="board"'+(ui.show==='board'?' selected':'')+'>Board</option><option value="todo"'+(ui.show==='todo'?' selected':'')+'>Not shot yet</option><option value="vo"'+(ui.show==='vo'?' selected':'')+'>VOs to record</option><option value="Check"'+(ui.show==='Check'?' selected':'')+'>Needs a check</option><option value="Pulled"'+(ui.show==='Pulled'?' selected':'')+'>Pulled</option><option value="Reshoot"'+(ui.show==='Reshoot'?' selected':'')+'>Reshoots</option></select>';
   }
 
   /* A Continued choice lives on the scene's own line, with a small Undo for the team. */
@@ -417,12 +419,65 @@
   }
   var HEAD='<thead><tr><th>Scene</th><th>Shot on</th><th class="hide-sm">Location</th><th class="hide-sm">Notes</th></tr></thead>';
   /* Scenes, one season at a time: 13 episodes, numbered 1 to 52 the same way as Post production. */
+  var ICONS={
+    scenes:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5l-2 4M13 5l-2 4M18 5l-2 4"/></svg>',
+    days:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+    post:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16v10H4zM9 20h6M12 16v4"/></svg>',
+    admin:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>'
+  };
+  /* Season numbers for the tiles (desktop) and the latest call sheet (phone). */
+  function seasonFigures(season,all){
+    var f={eps:0,done:0,left:0,vo:0};
+    seasonEps(season).forEach(function(ep){var pr=progress(ep,all);if(!pr)return;f.eps++;if(!pr.left.length&&!pr.part.length)f.done++;f.left+=pr.left.length;f.vo+=voPending(ep,all).length});
+    return f;
+  }
+  function timeOf(d,re){var t=(d.times||[]).filter(function(x){return re.test(x.label)})[0];return t?t.time.replace(/:00(?=[AP]M)/,'').replace(/([AP])M$/,' $1M'):''}
+  function renderKpis(){
+    if(ui.show==='board')return '';
+    var all=takes(),f=seasonFigures(ui.season,all),last=daysAsc().slice(-1)[0];
+    var tiles='<section class="kpis" aria-label="Season '+ui.season+' at a glance">'
+      +'<div class="kpi"><span>Episodes fully shot</span><b>'+f.done+' <small>of '+(f.eps||PER_SEASON)+'</small></b></div>'
+      +'<div class="kpi"><span>Scenes still to shoot</span><b class="'+(f.left?'red':'ok')+'">'+f.left+'</b></div>'
+      +'<div class="kpi"><span>VOs to record</span><b class="'+(f.vo?'amb':'ok')+'">'+f.vo+'</b></div>'
+      +'<div class="kpi"><span>Latest report</span><b>'+(last?'Day '+last.day+' <small>'+esc(fmtDate(last.iso)||last.date||'')+'</small>':'None')+'</b></div></section>';
+    var sheet='';
+    if(last){
+      var cells=[['Call',/call/i],['First shot',/first/i],['Lunch',/lunch\s*in|^lunch$/i],['Wrap',/wrap/i]].map(function(x){var t=timeOf(last,x[1]);return t?'<div><b>'+esc(t)+'</b><span>'+x[0]+'</span></div>':''}).join('');
+      var n=entriesOf(last).length,h=hours(last);
+      sheet='<section class="callsheet" aria-label="Latest call sheet"><div class="cshead"><span>Latest call sheet</span><span>'+esc(fmtDate(last.iso)||last.date||'')+'</span></div>'
+        +'<div class="csday"><b>Day '+last.day+'</b><span>'+esc(last.location||'')+(last.cast?' \u00b7 '+esc(last.cast.replace(/,\s*$/,'')):'')+'</span></div>'
+        +(cells?'<div class="cstimes">'+cells+'</div>':'')
+        +'<div class="csnums"><span><b>'+n+'</b> scene'+(n===1?'':'s')+'</span>'+(last.pages?'<span><b>'+esc(last.pages)+'</b> pages</span>':'')+(h?'<span><b>'+esc(h)+'</b> call to wrap</span>':'')+'</div>'
+        +'<button type="button" class="csopen" data-act="open-day" data-day="'+last.day+'">Open the report \u203A</button></section>';
+    }
+    return tiles+sheet;
+  }
+  /* Board: one box per script scene, in script order (design B). */
+  function renderBoard(season,all){
+    var a=(season-1)*PER_SEASON+1,b=season*PER_SEASON;
+    var html='<div class="tablewrap board"><div class="seasonhead"><b>Season '+season+'</b><span class="muted">Every box is a scene, in script order. Tap an episode to open it.</span></div>'
+      +'<p class="bdlegend"><span><i class="c shot"></i>Shot</span><span><i class="c left"></i>To shoot</span><span><i class="c estab"></i>Estab or flashback</span><span><i class="c shot vo"></i>VO to record</span></p><div class="bdrows">';
+    seasonEps(season).forEach(function(ep){
+      var list=sceneList(ep),pr=progress(ep,all),vos={};
+      voPending(ep,all).forEach(function(v){vos[scParts(v.sc)[0]]=(vos[scParts(v.sc)[0]]||[]).concat(niceName(v.name))});
+      var left={};if(pr)pr.left.forEach(function(n){left[n]=1});if(pr)pr.part.forEach(function(x){left[x.n]=1});
+      var nleft=pr?pr.left.length+pr.part.length:0,nvo=Object.keys(vos).reduce(function(s,k){return s+vos[k].length},0);
+      var cells=list.length?list.map(function(n){
+        var st=estabIn(ep,n)?'estab':left[n]?'left':'shot',label=ep+'/'+n+': '+(st==='left'?'not shot yet':st==='estab'?'estab or flashback, counted as shot':'shot')+(vos[n]?', VO to record ('+vos[n].join(', ')+')':'');
+        return '<i class="c '+st+(vos[n]?' vo':'')+'" title="'+esc(label)+'"></i>';
+      }).join(''):'<span class="muted bdnone">No script in Drive yet</span>';
+      var st=!list.length?'':nleft?'<b class="red">'+nleft+' to shoot</b>':'<b class="ok">All shot</b>';
+      html+='<button type="button" class="bdrow'+(list.length&&!nleft?' done':'')+'" data-act="board-open" data-bep="'+ep+'" aria-label="Episode '+ep+', '+(nleft?nleft+' to shoot':'all shot')+(nvo?', '+nvo+' VO'+(nvo>1?'s':'')+' to record':'')+'"><span class="bdep">Ep '+ep+'</span><span class="bdcells">'+cells+'</span><span class="bdst">'+st+(nvo?'<span class="amb">'+nvo+' VO'+(nvo>1?'s':'')+'</span>':'')+'</span></button>';
+    });
+    return html+'</div></div>';
+  }
   function renderScenes(){
     /* The Show menu on screen is the truth: a browser that restores an old choice after a reload
        can no longer leave the list filtered by something the menu does not show. */
     var fs=document.getElementById('f-show');if(fs&&fs.value&&fs.value!==ui.show)ui.show=fs.value;
     var q=parseQuery(),all=takes(),rows=all,notShot=ui.show==='todo',voMode=ui.show==='vo';
-    if(ui.show!=='all'&&!notShot&&!voMode)rows=rows.filter(function(t){return t.tags.indexOf(ui.show)>=0});
+    if(ui.show==='board'&&!document.getElementById('q').value.trim())return renderBoard(ui.season,all);
+    if(ui.show!=='all'&&ui.show!=='board'&&!notShot&&!voMode)rows=rows.filter(function(t){return t.tags.indexOf(ui.show)>=0});
     var hit=null,only=null;
     if(q&&q.type==='scene'){only=+q.key.split('/')[0];ui.openEp=only;hit=q.key;if(!all.some(function(t){return t.key===q.key}))return ''}
     else if(q&&q.type==='ep'){only=q.ep;ui.openEp=q.ep}
@@ -439,19 +494,24 @@
       var msg=notShot?'Every scene in the Season '+season+' scripts has been shot.':voMode?'Every VO in the Season '+season+' scripts has been recorded.':'Nothing in Season '+season+' matches this filter.';
       return '<div class="tablewrap">'+head+'<p class="empty">'+esc(msg)+' <button type="button" class="linkbtn" data-act="show-all">Show all scenes</button></p></div>';
     }
-    var html='<div class="tablewrap">'+head+'<table>'+(notShot||voMode?'':HEAD)+'<tbody>';
+    var html='<div class="tablewrap">'+head+'<table'+(ui.openEp&&eps.indexOf(ui.openEp)>=0?' class="hasopen"':'')+'>'+(notShot||voMode?'':HEAD)+'<tbody>';
     eps.forEach(function(ep){
       var g=by[ep]||[],open=ui.openEp===ep,pr=progress(ep,all),sc=scriptFor(ep),sub;
       if(pr)sub=(pr.left.length||pr.part.length?'':'<span class="prog done"><span class="tick" aria-hidden="true">\u2713</span>All shot</span>');
       else if(g.length)sub='<span class="prog">No script yet</span>';
       else sub='<span class="prog noscript">No script in Drive yet</span>';
       var checks=g.filter(function(t){return t.tags.indexOf('Check')>=0}).length;
-      html+='<tr class="grp'+(open?' open':'')+(pr||g.length?'':' empty')+(pr&&!pr.left.length&&!pr.part.length?' allshot':'')+'"><td colspan="4"><div class="grprow"><button type="button" class="grpbtn" data-ep="'+ep+'" aria-expanded="'+open+'">Episode '+ep+sub+'</button>'
+      var vpn=voPending(ep,all).length,allDone=pr&&!pr.left.length&&!pr.part.length;
+      html+='<tr class="grp'+(open?' open':'')+(pr||g.length?'':' empty')+(allDone?' allshot':'')+'"><td colspan="4"><div class="grprow">'
+        +'<span class="epbadge'+(pr&&!allDone?' todo':'')+'" aria-hidden="true">'+ep+'</span>'
+        +'<button type="button" class="grpbtn" data-ep="'+ep+'" aria-expanded="'+open+'">Episode '+ep+(allDone?'':sub)+'</button>'
+        +(pr?'<span class="epbar" aria-hidden="true"><i style="width:'+(pr.shot/pr.total*100).toFixed(1)+'%"></i></span>':'<span class="epbar none" aria-hidden="true"></span>')
+        +'<span class="cpic">'+(allDone?'<span class="prog done"><span class="tick" aria-hidden="true">\u2713</span>All shot</span>':'')
+        +(pr&&pr.left.length?'<span class="togo">'+pr.left.length+'<span class="lg"> to shoot</span><span class="sm"> left</span></span>':'')
+        +(pr&&pr.part.length?'<span class="partpill">'+pr.part.length+' part<span class="lg"> shot</span></span>':'')+'</span>'
+        +'<span class="caud">'+(vpn?'<span class="vopill">'+vpn+' <span class="lg">pending </span>VO'+(vpn>1?'s':'')+'</span>':'<span class="nil" aria-hidden="true">\u2014</span>')+'</span>'
         +(post.loaded&&airingEp()===ep?'<span class="onairchip">On air</span>':'')
         +(checks?'<span class="needcheck">'+checks+' to check</span>':'')
-        +(function(){var vp=voPending(ep,all).length;return vp?'<span class="vopill">'+vp+' pending VO'+(vp>1?'s':'')+'</span>':''})()
-        +(pr&&pr.left.length?'<span class="togo">'+pr.left.length+'<span class="lg"> to shoot</span><span class="sm"> left</span></span>':'')
-        +(pr&&pr.part.length?'<span class="partpill">'+pr.part.length+' part<span class="lg"> shot</span></span>':'')
         +(sc?'<a class="scriptlink" href="'+esc(sc.url)+'" target="_blank" rel="noopener" title="'+esc(sc.name)+'">Script ↗</a>':'')
         +'<button type="button" class="grpfill" data-ep="'+ep+'" tabindex="-1" aria-hidden="true"><span class="chev">›</span></button></div>'
         +'</td></tr>';
@@ -982,7 +1042,8 @@
   function renderRepeats(){
     if(ui.view!=='scenes'&&ui.view!=='days')return '';
     var r=repeatList();if(!r.pending.length)return '';
-    var ed=isEditor(),html='<section class="repeats'+(r.pending.length?' pending':'')+'" aria-label="Repeated scenes">';
+    var ed=isEditor(),html='<section class="repeats'+(r.pending.length?' pending':'')+(ui.rpOpen?' rpopen':'')+'" aria-label="Repeated scenes">'
+      +'<button type="button" class="rpphone" data-act="rp-toggle" aria-expanded="'+!!ui.rpOpen+'"><span class="rpn">'+r.pending.length+'</span><span>Repeated scene'+(r.pending.length===1?'':'s')+' to decide</span><span class="rpchev" aria-hidden="true">\u203A</span></button>';
     if(r.pending.length){
       html+='<div class="rphead"><b>'+r.pending.length+' repeated scene'+(r.pending.length===1?'':'s')+' to check</b>'
         +'<span>Logged on two days. <b>Reshoot</b>: shot again on purpose. <b>Duplicate</b>: logged twice by mistake, only the first day counts. <b>Continued</b>: the same scene finished on another day, like a phone-call voice over. Not sure, or a wrong scene number? <b>Edit</b> the report.</span></div><ul class="rplist">'
@@ -1540,9 +1601,13 @@
 
   function renderShell(){
     document.getElementById('app').innerHTML=
-      '<header class="mast"><div class="plate"><img src="logo.webp" alt="Njoro wa Uba" width="230" height="144">'
+      /* v45 layout (Nick 08.12.2026): design A on desktop (green sidebar, KPI tiles, slim rows), design C on phones
+         (call-sheet card, bottom tab bar). Same ids as before, so the rest of the app is unchanged. */
+      '<aside class="side"><header class="mast"><div class="plate"><img src="logo.webp" alt="Njoro wa Uba" width="230" height="144">'
       +'<div class="right"><h1 class="kicker"><span class="sr">Njoro wa Uba </span>Scene Tracker</h1><div class="acts" id="acts"></div></div></div>'
       +'<dl class="stats" id="stats"></dl></header>'
+      +'<nav class="sidenav" aria-label="Main"><div class="seg" role="group" aria-label="View" id="views"></div></nav></aside>'
+      +'<div class="content">'
       +'<div id="installhint"></div>'
       +'<p class="sync" id="sync" role="status"></p>'
       +'<section class="search"><div class="searchgrid">'
@@ -1551,9 +1616,9 @@
       +'<div><label for="loc">Location</label><input id="loc" type="text" placeholder="e.g. Ruaka, Upperhill, hotel" autocomplete="off">'
       +'<p class="hint">Finds the shoot days at a location, even with typos. Use it to track down unlogged establishing shots.</p></div>'
       +'</div><div id="answer"></div></section>'
-      +'<div class="bar"><div class="seg" role="group" aria-label="View" id="views"></div><div class="filters" id="filters"></div></div>'
+      +'<div class="bar"><div class="filters" id="filters"></div></div>'
       +'<div id="main"></div>'
-      +'<p class="foot" id="foot"></p>';
+      +'<p class="foot" id="foot"></p></div>';
     document.getElementById('q').addEventListener('input',function(){if(this.value){document.getElementById('loc').value='';ui.view='scenes';var pq=parseQuery(),pe=pq&&pq.type==='ep'?pq.ep:(pq&&pq.type==='scene'?+pq.key.split('/')[0]:0);if(pe>=1&&pe<=EPISODES)setSeason(seasonOf(pe));renderControls()}renderAnswer();renderMain()});
     document.getElementById('loc').addEventListener('input',function(){if(this.value){document.getElementById('q').value='';ui.view='days';var h=locHits(this.value.trim());ui.openDay=h.length===1?h[0].day:null;renderControls()}renderAnswer();renderMain()});
     var app=document.getElementById('app');
@@ -1619,7 +1684,8 @@
     var m=document.getElementById('main');
     if(ui.view==='admin'){m.innerHTML=renderAdmin();return}
     if(ui.view==='me'){m.innerHTML=renderMe();return}
-    m.innerHTML=(ui.view==='scenes'&&isEditor()?missingBar():'')+renderRepeats()+(ui.view==='scenes'?renderScenes():renderDays());
+    var qv=document.getElementById('q');
+    m.innerHTML=(ui.view==='scenes'&&!(qv&&qv.value.trim())?renderKpis():'')+(ui.view==='scenes'&&isEditor()?missingBar():'')+renderRepeats()+(ui.view==='scenes'?renderScenes():renderDays());
   }
   function renderAll(){renderHeader();renderStatus();renderAnswer();renderControls();renderMain()}
 
@@ -1653,6 +1719,9 @@
     if(ui.menu||ui.acct){ui.menu=false;ui.acct=false;renderHeader()}
     if(act==='drive'){checkDrive();return}
     if(act==='show-decided'){ui.showDecided=!ui.showDecided;renderMain();return}
+    if(act==='rp-toggle'){ui.rpOpen=!ui.rpOpen;renderMain();return}
+    if(act==='open-day'){ui.view='days';ui.openDay=+b.dataset.day;renderControls();renderMain();window.scrollTo(0,0);return}
+    if(act==='board-open'){var be=+b.dataset.bep;ui.show='all';ui.openEp=be;renderControls();renderMain();var gr=document.querySelector('button.grpbtn[data-ep="'+be+'"]');if(gr&&gr.scrollIntoView)gr.scrollIntoView({block:'start'});return}
     if(act==='dq-clear'){ui.dq='';var fd=document.getElementById('f-day');if(fd)fd.value='';renderMain();return}
     if(act==='export'){exportPost();return}
     if(act==='retry-save'){flushAll();renderSaveState();return}
