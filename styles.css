@@ -827,3 +827,8 @@ tr.voedit td{background:var(--surface);padding:6px 14px 12px;border-top:0}
   .sceneadd{grid-template-columns:80px minmax(0,1fr)}
   .sceneadd input[name="comment"],.sceneadd .btn{grid-column:1/-1}
 }
+/* v43: Daily reports search, missing-day reminder */
+.filters .daysearch{min-width:min(420px,100%);flex:1 1 280px;font:inherit;padding:9px 14px;border-radius:999px;border:1px solid var(--line,#2c4a36);background:var(--surface,#fff);color:inherit}
+.dqcount{margin:0 0 10px}
+.logwarn.daymiss{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.tabcount{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#C11F26;color:#fff;font:800 12px/1 var(--body);vertical-align:1px}

@@ -21,8 +21,8 @@
  * the script and log sheet links, Post production and the TX dates, but change nothing.
  * All are kept in Project Settings > Script Properties.
  * They are never in this file or in the app. Changing or deleting a password signs out
- * every device that signed in with it. A sign-in also ends after IDLE_MINUTES without
- * use, or after 12 hours. The activity log names the person and device ("George (iPhone, Safari)").
+ * every device that signed in with it. A sign-in lasts SESSION_DAYS (7) days, kept in
+ * Script Properties (SESSIONS, token digests only), so it survives Google's 6-hour cache limit. The activity log names the person and device ("George (iPhone, Safari)").
  *
  * Script Properties, all of them:
  *   PASSCODE       the master password: the admin, the only sign-in that can make changes
@@ -31,7 +31,8 @@
  *                  admin sees except Activity, read only. The only changes: notes and scene updates
  *                  (a missing or newly added scene) to the editors.
  *                  Delete the line to take that person's access away.
- *   IDLE_MINUTES   optional: minutes without use before sign-out (default 30)
+ *   IDLE_MINUTES   optional: minutes without use before sign-out (default 7 days = 10080)
+ *   SESSIONS       sign-ins in use (digest of each token, never the token itself), pruned on every sign-in
  *   POST_TX        post production: Episode 1 TX date
  *   POST_EP_<n>    post production: one line per episode that has anything filled in
  *   ACT_RING       the last few activity entries (backup of the Activity tab)
@@ -63,13 +64,15 @@ var REPEATS_TAB = 'Repeats';
 var ACTIVITY_TAB = 'Activity';
 var DELETED_TAB = 'Deleted';
 var TZ = 'Africa/Nairobi';
-var VERSION = 20;
+var VERSION = 21;
 // Drive > 02. NJORO WA UBA SN 25-28 - 2026 > N.W.U Cycle 7 | SCENE TRACKER (holds this Sheet).
 var TRACKER_FOLDER_ID = '18qREQGQgviZBWPuh3e6BwEl8bBhYnRfY';
 var EXPORTS_FOLDER_NAME = 'POST PRODUCTION EXPORTS';
 var EPISODES = 52;
-var IDLE_MINUTES_DEFAULT = 30;   // change with Script Property IDLE_MINUTES
-var SESSION_MAX_HOURS = 12;      // even an active sign-in ends after this
+var SESSION_DAYS = 7;            // a sign-in lasts this long (Nick 08.12.2026)
+var IDLE_MINUTES_DEFAULT = SESSION_DAYS * 1440;   // change with Script Property IDLE_MINUTES
+var SESSION_MAX_HOURS = SESSION_DAYS * 24;        // even an active sign-in ends after this
+var SESSIONS_MAX = 60;
 
 /* ---------- entry points ---------- */
 
@@ -172,6 +175,7 @@ function write_(a, b, me) {
   if (a === 'sceneDel') return sceneDel_(b, me);
   if (a === 'vofix') return withData_(voFix_(b, me));
   if (a === 'signoutAll') {
+    props_().deleteProperty('SESSIONS');
     props_().setProperty('SESS_GEN', String((Number(props_().getProperty('SESS_GEN')) || 0) + 1));
     log_(me.name, 'Signed everyone out', 'Every device has to sign in again');
     return { ok: true };
@@ -317,7 +321,24 @@ function clearReadCache_() { try { CacheService.getScriptCache().remove('READ_N'
 /* ---------- sign-in: the master password, or a person's own ---------- */
 
 function props_() { return PropertiesService.getScriptProperties(); }
-function idleMinutes_() { var n = Number(props_().getProperty('IDLE_MINUTES')); return n >= 5 && n <= 720 ? n : IDLE_MINUTES_DEFAULT; }
+function idleMinutes_() { var n = Number(props_().getProperty('IDLE_MINUTES')); return n >= 5 && n <= IDLE_MINUTES_DEFAULT ? n : IDLE_MINUTES_DEFAULT; }
+/** Google's cache keeps a value 6 hours at most, so sign-ins are also kept in Script Properties
+ *  (SESSIONS), keyed by a digest of the token. The cache stays the fast path. */
+var CACHE_MAX_S = 21600;
+function sessKey_(token) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'sess:' + token), 16); }
+function sessAll_() { try { var o = JSON.parse(props_().getProperty('SESSIONS') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function sessWrite_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(8000)) return;
+  try {
+    var all = sessAll_(), now = Date.now();
+    fn(all);
+    Object.keys(all).forEach(function (k) { if (!all[k] || now - all[k].c > SESSION_MAX_HOURS * 3600000) delete all[k]; });
+    var keys = Object.keys(all).sort(function (a, b) { return all[b].c - all[a].c; });
+    keys.slice(SESSIONS_MAX).forEach(function (k) { delete all[k]; });
+    props_().setProperty('SESSIONS', JSON.stringify(all));
+  } finally { lock.releaseLock(); }
+}
 function cleanName_(n) { return String(n || '').replace(/[\u0000-\u001F<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 40); }
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
 function hex_(bytes, n) {
@@ -398,34 +419,43 @@ function login_(b) {
 function startSession_(who, key) {
   var token = newKey_();
   var s = { n: who, k: key, p: personOfKey_(key), g: gen_(key), c: Date.now(), a: Date.now() };
-  CacheService.getScriptCache().put('S_' + token, JSON.stringify(s), idleMinutes_() * 60);
+  CacheService.getScriptCache().put('S_' + token, JSON.stringify(s), Math.min(idleMinutes_() * 60, CACHE_MAX_S));
+  sessWrite_(function (all) { all[sessKey_(token)] = s; });
   return { ok: true, token: token, user: { name: who }, idle: idleMinutes_() };
 }
 
 /** The signed-in device, or null. touch=false checks without counting as use. */
 function session_(token, touch) {
   if (!token || !/^[a-f0-9]{64}$/.test(String(token))) return null;
-  var cache = CacheService.getScriptCache(), raw = cache.get('S_' + token);
-  if (!raw) return null;
-  var s; try { s = JSON.parse(raw); } catch (e) { return null; }
+  var cache = CacheService.getScriptCache(), raw = cache.get('S_' + token), s = null;
+  if (raw) { try { s = JSON.parse(raw); } catch (e) { s = null; } }
+  if (!s) { s = sessAll_()[sessKey_(token)] || null; if (s) cache.put('S_' + token, JSON.stringify(s), CACHE_MAX_S); }
+  if (!s) return null;
   var now = Date.now();
-  if (now - s.a > idleMinutes_() * 60000 || now - s.c > SESSION_MAX_HOURS * 3600000 || s.g !== gen_(s.k)) { cache.remove('S_' + token); return null; }
-  if (touch) { s.a = now; cache.put('S_' + token, JSON.stringify(s), idleMinutes_() * 60); }
+  if (now - s.a > idleMinutes_() * 60000 || now - s.c > SESSION_MAX_HOURS * 3600000 || s.g !== gen_(s.k)) {
+    cache.remove('S_' + token); sessWrite_(function (all) { delete all[sessKey_(token)]; }); return null;
+  }
+  if (touch) {
+    var stale = now - s.a > 3600000;   // the stored copy is updated at most once an hour
+    s.a = now; cache.put('S_' + token, JSON.stringify(s), CACHE_MAX_S);
+    if (stale && idleMinutes_() < IDLE_MINUTES_DEFAULT) sessWrite_(function (all) { if (all[sessKey_(token)]) all[sessKey_(token)].a = now; });
+  }
   return { name: s.n, person: s.p || personOfKey_(s.k || 'PASSCODE'), role: roleOfKey_(s.k || 'PASSCODE') };
 }
 
 function endSession_(token) {
   if (!token || !/^[a-f0-9]{64}$/.test(String(token))) return;
-  var cache = CacheService.getScriptCache(), raw = cache.get('S_' + token);
-  if (!raw) return;
+  var cache = CacheService.getScriptCache(), raw = cache.get('S_' + token), k = sessKey_(token), st = sessAll_()[k];
   cache.remove('S_' + token);
-  try { log_(JSON.parse(raw).n, 'Signed out', ''); } catch (e) {}
+  if (st) sessWrite_(function (all) { delete all[k]; });
+  var who = null; try { who = raw ? JSON.parse(raw).n : (st && st.n); } catch (e) {}
+  if (who) log_(who, 'Signed out', '');
 }
 
 /** Run from the editor: removes Script Properties the robot no longer uses and
  *  prints what is left. Never touches PASSCODE, IDLE_MINUTES or post production. */
 function cleanUp() {
-  var p = props_(), all = p.getProperties(), keep = /^(PASSCODE|PASS_.+|PROD_.+|IDLE_MINUTES|POST_TX|POST_EP_\d+|ACT_RING|SESS_GEN|DEV_KEYS|ADMIN_NAME|ANIMALS|LAST_SEEN|EXPORT_ID|EXPORT_FOLDER|VO_FIX)$/, gone = [];
+  var p = props_(), all = p.getProperties(), keep = /^(PASSCODE|PASS_.+|PROD_.+|IDLE_MINUTES|SESSIONS|POST_TX|POST_EP_\d+|ACT_RING|SESS_GEN|DEV_KEYS|ADMIN_NAME|ANIMALS|LAST_SEEN|EXPORT_ID|EXPORT_FOLDER|VO_FIX)$/, gone = [];
   Object.keys(all).forEach(function (k) { if (!keep.test(k)) { p.deleteProperty(k); gone.push(k); } });
   var left = Object.keys(p.getProperties()).sort();
   console.log('Removed ' + gone.length + ' unused line' + (gone.length === 1 ? '' : 's') + (gone.length ? ': ' + gone.join(', ') : '') + '.');

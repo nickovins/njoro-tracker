@@ -156,7 +156,7 @@
   function safeUrl(u){return /^https:\/\/(drive|docs)\.google\.com\//.test(u||'')?u:''}
   function logLink(d,label){var u=isSignedIn()&&safeUrl(d.log);return u?'<a class="log" href="'+esc(u)+'" target="_blank" rel="noopener">'+(label||'Log sheet')+' \u2197</a>':''}
   function dayRef(d){var f=fmtDate(d.iso);return 'Day '+d.day+(f?' | '+f:(d.date?' | '+d.date:''))}
-  function toMin(t){var m=/(\d{1,2})[:.](\d{2})\s*([ap])m/i.exec(t||'');if(!m)return null;var h=+m[1]%12;if(m[3].toLowerCase()==='p')h+=12;return h*60+ +m[2]}
+  function toMin(t){var m=/(\d{1,2})[:.](\d{2})\s*([ap])?m?/i.exec(t||'');if(!m)return null;var h=+m[1];if(m[3]){h=h%12;if(m[3].toLowerCase()==='p')h+=12}return h*60+ +m[2]}
   function hours(d){
     var call=null,wrap=null;(d.times||[]).forEach(function(x){if(/call/i.test(x.label)&&call==null)call=toMin(x.time);if(/wrap/i.test(x.label))wrap=toMin(x.time)});
     if(call==null||wrap==null)return '';var m=wrap-call;if(m<0)m+=1440;return Math.floor(m/60)+'h '+pad(m%60);
@@ -237,9 +237,11 @@
         if(/dropped|not shot|already|moved|carried|postponed|cancel/i.test(line)){mode='skip';secTag='';return}
         if(/scenes?/i.test(line)){mode='shot';secTag='';return}
       }
-      if((m=/^([a-z][a-z ]{1,24}?)\s*[:\-]\s*(\d{1,2}[:.]\d{2}\s*[ap]\.?m\.?)\s*$/i.exec(line))){
-        var lbl=m[1].trim().toLowerCase();
-        out.times.push({label:lbl.charAt(0).toUpperCase()+lbl.slice(1),time:m[2].replace(/\s+/g,'').toUpperCase().replace(/\./g,':').replace(/:M/,'M')});return;
+      /* "Wrap: 6:35PM", and the typos seen in real reports: "Wrap: PM 6:35PM" (Day 37 on), "11: 43PM", "18:20PM", "7.03 PM", "6:51 PM" */
+      if((m=/^([a-z][a-z ]{1,24}?)\s*[:\-]\s*(?:[ap]\.?m\.?\s*)?(\d{1,2})\s*[:.]\s*(\d{2})\s*([ap])?\.?(?:m\.?)?\s*$/i.exec(line))){
+        var lbl=m[1].trim().toLowerCase(),hh=+m[2],ap=(m[4]||'').toUpperCase();
+        if(hh>12){ap=hh>=12?'PM':'AM';hh=hh%12||12}   /* 24-hour clock, with or without a stray PM */
+        out.times.push({label:lbl.charAt(0).toUpperCase()+lbl.slice(1),time:hh+':'+m[3]+(ap?ap+'M':'')});return;
       }
       if(!mode||!hasScene)return;
       var re=/(?:^|[^\d\/])(\d{1,3})\s*\/\s*(\d{1,3}[A-Za-z]?)(?![\d\/A-Za-z])/g,found=[];
@@ -322,19 +324,21 @@
     if((ui.view==='post'&&!canNote())||(ui.view==='admin'&&!isAdmin()))ui.view=isSignedIn()?'me':'scenes';
     if(ui.view==='me'&&!isSignedIn())ui.view='scenes';
     try{document.body.setAttribute('data-view',ui.view)}catch(e){}
-    var vs=[['scenes','Scenes'],['days','Daily reports']];
+    var md=missingDays().length,vs=[['scenes','Scenes'],['days','Daily reports'+(md?' <span class="tabcount" title="'+md+' shoot day'+(md===1?'':'s')+' with no report">'+md+'</span>':'')]];
     if(isSignedIn())vs.push(['me',badge(myProfile().animal,'sm')+'<span class="metxt">Signed in as </span>'+esc(myProfile().name)]);
     if(canNote())vs.push(['post','Post production']);if(isAdmin())vs.push(['admin','Activity']);
     document.getElementById('views').innerHTML=vs.map(function(v){return '<button type="button" data-view="'+v[0]+'" aria-pressed="'+(ui.view===v[0])+'"'+(v[0]==='me'?' class="metab"':'')+'>'+v[1]+'</button>'}).join('');
     var srch=document.querySelector('.search');if(srch)srch.hidden=ui.view==='post'||ui.view==='admin'||ui.view==='me';
     var f=document.getElementById('filters');
     if(ui.view==='post'||ui.view==='me'){f.innerHTML='';return}
+    if(ui.view==='days'){if(!document.getElementById('f-day'))f.innerHTML='<label for="f-day" class="sr">Search daily reports</label><input id="f-day" class="daysearch" type="search" autocomplete="off" spellcheck="false" placeholder="Search reports: day, date, cast, location, scene" value="'+esc(ui.dq||'')+'">';return}
     if(ui.view!=='scenes'){f.innerHTML='';return}
     f.innerHTML=seasonSeg()+'<label for="f-show" class="sr">Show</label><select id="f-show" autocomplete="off"><option value="all">All scenes</option><option value="todo"'+(ui.show==='todo'?' selected':'')+'>Not shot yet</option><option value="vo"'+(ui.show==='vo'?' selected':'')+'>VOs to record</option><option value="Check"'+(ui.show==='Check'?' selected':'')+'>Needs a check</option><option value="Pulled"'+(ui.show==='Pulled'?' selected':'')+'>Pulled</option><option value="Reshoot"'+(ui.show==='Reshoot'?' selected':'')+'>Reshoots</option></select>';
   }
 
   /* A Continued choice lives on the scene's own line, with a small Undo for the team. */
-  function contUndo(t){return t.decided&&t.decided.decision==='Continued'&&isEditor()?'<button type="button" class="linkbtn contundo" data-decide="" data-scene="'+esc(t.key)+'" data-day="'+t.day.day+'" aria-label="Undo Continued for '+esc(t.key)+' on Day '+t.day.day+'">Undo</button>':''}
+  /* Once a repeat is decided it leaves the repeats box (Nick 08.12.2026): its tag (Reshoot, Duplicate, Continued) and this Undo sit on the scene line. */
+  function contUndo(t){return t.decided&&t.decided.decision&&isEditor()?'<button type="button" class="linkbtn contundo" data-decide="" data-scene="'+esc(t.key)+'" data-day="'+t.day.day+'" aria-label="Undo '+esc(t.decided.decision)+' for '+esc(t.key)+' on Day '+t.day.day+'">Undo</button>':''}
   /* Every scene in an open episode, in script order (1, 2, 3 ...). A scene that was shot shows each
      take; one that was not shows "Not shot yet". Labels (Estab, Flashback, Part shot, Reshoot ...)
      sit at the end of the line. Logged scenes that are not in the script are slotted in by number. */
@@ -483,12 +487,33 @@
   function logDue(d){var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d.iso||'');return m?new Date(+m[1],+m[2]-1,+m[3]+2).getTime():0}
   function logMissing(d){var due=logDue(d);return !d.log&&due&&Date.now()>due}
   function dmy(ms){var x=new Date(ms);return pad(x.getDate())+'.'+pad(x.getMonth()+1)+'.'+x.getFullYear()}
+  /* Shoot day numbers with no report between Day 1 and the newest day logged (Nick 08.12.2026). */
+  function missingDays(){
+    var have={},max=0;daysAsc().forEach(function(d){have[d.day]=1;if(d.day>max)max=d.day});
+    var out=[];for(var i=1;i<max;i++)if(!have[i])out.push(i);return out;
+  }
+  function missingBar(){
+    var m=missingDays();if(!m.length)return '';
+    return '<div class="logwarn daymiss" role="status"><strong>'+(m.length===1?'Day '+m[0]+' has':m.length+' shoot days have')+' no daily report yet'+(m.length>1?': Day '+m.join(', Day '):'')+'.</strong> '
+      +(isEditor()?'<button type="button" class="btn small" data-act="add">Add '+(m.length===1?'Day '+m[0]:'a day')+'</button>':'Ask the admin to add '+(m.length===1?'it':'them')+'.')+'</div>';
+  }
+  /* Daily reports search: day number ("37", "Day 37"), date, cast, location, scene ("28/15") or any word in the report. */
+  function dayHit(d,q){
+    q=String(q||'').trim();if(!q)return true;
+    var m=/^(?:day\s*)?(\d{1,3})$/i.exec(q);if(m)return d.day===+m[1];
+    m=/^(\d{1,3})\s*\/\s*(\d{1,3}[a-z]?)$/i.exec(q);
+    if(m){var k=keyOf(m[1],m[2]).toLowerCase(),base=k.replace(/[a-z]$/,'');return entriesOf(d).some(function(e){var x=keyOf(e.ep,e.sc).toLowerCase();return x===k||x.replace(/[a-z]$/,'')===base})||(d.raw||'').toLowerCase().indexOf(m[1]+'/'+m[2].toLowerCase())>=0}
+    var text=['Day '+d.day,fmtDate(d.iso),d.date,d.cast,d.location,d.raw].join(' ');
+    return text.toLowerCase().indexOf(q.toLowerCase())>=0||textMatch(q,[d.cast,d.location,d.date].join(' '));
+  }
   function renderDays(){
     var kw=locQuery(),days=kw?locHits(kw).reverse():daysAsc().reverse();
+    var dq=(ui.dq||'').trim();
+    if(dq){days=days.filter(function(d){return dayHit(d,dq)});if(!days.length)return '<div class="tablewrap"><p class="empty">No daily report matches “'+esc(dq)+'”. <button type="button" class="linkbtn" data-act="dq-clear">Clear search</button></p></div>'}
     if(kw&&!days.length)return '';
     if(!days.length)return '<div class="tablewrap"><p class="empty">No daily reports logged yet.</p></div>';
     var miss=daysAsc().filter(logMissing);
-    var html=(miss.length&&!kw?'<div class="logwarn" role="status"><strong>'+(miss.length===1?'1 day is':miss.length+' days are')+' missing a log sheet:</strong> '+miss.map(function(d){return 'Day '+d.day}).join(', ')
+    var html=(!kw&&!dq?missingBar():'')+(dq?'<p class="dqcount muted">'+days.length+' day'+(days.length===1?'':'s')+' match “'+esc(dq)+'” <button type="button" class="linkbtn" data-act="dq-clear">Clear</button></p>':'')+(miss.length&&!kw&&!dq?'<div class="logwarn" role="status"><strong>'+(miss.length===1?'1 day is':miss.length+' days are')+' missing a log sheet:</strong> '+miss.map(function(d){return 'Day '+d.day}).join(', ')
         +'. Upload the PDF named like <span class="mono">Day '+miss[0].day+' '+esc(fmtDate(miss[0].iso).replace(/^0/,'').replace(/\.0/,'.'))+'.pdf</span> to the '+(isSignedIn()?folderLink(LOG_FOLDER,'log sheets folder \u2197'):'log sheets folder')+'. It links by itself.</div>':'')
       +'<div class="tablewrap"><table class="daytbl"><thead><tr><th>Shoot day</th><th>Location</th><th class="num hide-sm">Scenes</th><th class="num hide-sm">Pages</th><th class="num hide-sm">Call to wrap</th></tr></thead><tbody>';
     days.forEach(function(d){
@@ -956,7 +981,7 @@
   }
   function renderRepeats(){
     if(ui.view!=='scenes'&&ui.view!=='days')return '';
-    var r=repeatList();if(!r.pending.length&&!r.decided.length)return '';
+    var r=repeatList();if(!r.pending.length)return '';
     var ed=isEditor(),html='<section class="repeats'+(r.pending.length?' pending':'')+'" aria-label="Repeated scenes">';
     if(r.pending.length){
       html+='<div class="rphead"><b>'+r.pending.length+' repeated scene'+(r.pending.length===1?'':'s')+' to check</b>'
@@ -966,13 +991,6 @@
             +(ed?'<div class="rpacts"><button type="button" class="btn small rpre" data-decide="Reshoot" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Reshoot</button><button type="button" class="btn small rpdup" data-decide="Duplicate" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Duplicate</button>'+'<button type="button" class="btn small rpcont" data-decide="Continued" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Continued</button>'+editBtns(it)+'</div>'
               :'<span class="muted rpsign">Sign in to decide</span>')+'</li>';
         }).join('')+'</ul>';
-    }
-    if(r.decided.length){
-      html+='<button type="button" class="linkbtn rptoggle" data-act="show-decided" aria-expanded="'+!!ui.showDecided+'">'+(ui.showDecided?'Hide':'Show')+' '+r.decided.length+' decided repeat'+(r.decided.length===1?'':'s')+'</button>';
-      if(ui.showDecided)html+='<ul class="rplist decided">'+r.decided.map(function(it){
-        return '<li><div class="rpwhat"><span class="mono rpsc">'+esc(it.key)+'</span><span>Day '+it.day.day+(it.first?' (first on Day '+it.first.day+')':'')+'</span>'+tagsHtml([it.decided.decision])+'<span class="muted">'+esc(it.decided.by)+(it.decided.when?', '+esc(it.decided.when):'')+'</span></div>'
-          +(ed?'<div class="rpacts"><button type="button" class="btn small" data-decide="" data-scene="'+esc(it.key)+'" data-day="'+it.day.day+'">Undo</button>'+editBtns(it)+'</div>':'')+'</li>';
-      }).join('')+'</ul>';
     }
     return html+'</section>';
   }
@@ -1302,7 +1320,7 @@
     if(admin.deleted&&admin.deleted.length)html+='<section class="tablewrap adm admsec"><div class="seasonhead"><b>Recently deleted</b><span class="muted">Days taken out with Remove day, newest first. Kept in the Deleted tab of the Google Sheet.</span></div>'
       +admin.deleted.map(function(x){var live=dayByNum(x.day);return '<div class="admrow"><span><b>Day '+esc(x.day)+'</b> <span class="muted">deleted '+esc(x.when)+(x.by?' by '+esc(x.by):'')+(live?' \u00b7 Day '+esc(x.day)+' is in the tracker again; putting this back replaces it':'')+'</span></span><button type="button" class="btn small" data-act="adm-restore" data-row="'+esc(x.row)+'" data-day="'+esc(x.day)+'">Put back</button></div>'}).join('')
       +'</section>';
-    html+=''+(ui.robot&&ui.robot<16?'<section class="tablewrap adm admsec upd"><div class="seasonhead"><b>Google script update</b><span class="muted">'+(ui.robot>=6?'Version '+esc(ui.robot)+' is':'An older version is')+' installed. Version 16 stops sending Drive links to people who are not signed in, adds personal passwords, keeps strangers from locking the team out, and adds Recently deleted.</span></div><p class="updlinks">'+updateLinks()+'</p></section>':'')+'<section class="tablewrap adm admsec"><div class="seasonhead"><b>Team sign-in</b><span class="muted">One master password for everyone. Sign-ins end after '+esc(auth.idle||30)+' minutes without use. To change the password, change PASSCODE in the Google script\u2019s Script Properties: every device is then signed out.</span></div>'
+    html+=''+(ui.robot&&ui.robot<16?'<section class="tablewrap adm admsec upd"><div class="seasonhead"><b>Google script update</b><span class="muted">'+(ui.robot>=6?'Version '+esc(ui.robot)+' is':'An older version is')+' installed. Version 16 stops sending Drive links to people who are not signed in, adds personal passwords, keeps strangers from locking the team out, and adds Recently deleted.</span></div><p class="updlinks">'+updateLinks()+'</p></section>':'')+'<section class="tablewrap adm admsec"><div class="seasonhead"><b>Team sign-in</b><span class="muted">One master password for everyone. Sign-ins last '+esc(idleWords())+'. To change the password, change PASSCODE in the Google script\u2019s Script Properties: every device is then signed out.</span></div>'
       +'<div class="admrow">'
       +(admin.confirmAll?'<span class="confirm">Sign out every device, including this one?</span><button type="button" class="btn small danger" data-act="adm-all-yes">Sign everyone out</button><button type="button" class="btn small" data-act="adm-cancel">Cancel</button>'
         :'<button type="button" class="btn small" data-act="adm-all">Sign everyone out</button>')+'</div></section>';
@@ -1540,8 +1558,10 @@
     document.getElementById('loc').addEventListener('input',function(){if(this.value){document.getElementById('q').value='';ui.view='days';var h=locHits(this.value.trim());ui.openDay=h.length===1?h[0].day:null;renderControls()}renderAnswer();renderMain()});
     var app=document.getElementById('app');
     app.addEventListener('click',onClick);
+    app.addEventListener('input',function(e){if(e.target.id==='f-day'){ui.dq=e.target.value;var h=(ui.dq||'').trim()?daysAsc().filter(function(d){return dayHit(d,ui.dq)}):[];ui.openDay=h.length===1?h[0].day:ui.openDay;renderMain()}});
     app.addEventListener('change',function(e){
       if(e.target.id==='f-show'){ui.show=e.target.value;renderMain();return}
+      if(e.target.id==='f-day'){ui.dq=e.target.value;renderMain();return}
       if(ui.view==='post')onPostChange(e.target);
     });
     app.addEventListener('input',function(e){if(ui.view==='post'&&e.target.matches&&e.target.matches('input.cell'))onCellInput(e.target)});
@@ -1572,7 +1592,7 @@
       +folderLink(LOG_FOLDER,'Log sheets ↗','btn')
       +(SCRIPTS_FOLDER?folderLink(SCRIPTS_FOLDER,'Scripts ↗','btn'):'')
       +(SCRIPT_URL?(signed?'<div class="menuwrap wide"><button type="button" class="btn ghost acct" data-act="acct" aria-haspopup="true" aria-expanded="'+!!ui.acct+'">'+badge(myProfile().animal,'sm')+'<span class="who">Signed in as '+esc(myProfile().name)+'</span> <span class="caret2" aria-hidden="true">\u25BE</span></button>'
-          +(ui.acct?'<div class="menu" role="menu"><p class="menuhead"><b>'+esc(myProfile().name)+(isEditor()?' \u00b7 admin':isProducer()?' \u00b7 producer':' \u00b7 view only')+'</b><br><span>Signs out by itself after '+esc(auth.idle||30)+' minutes without use.</span></p>'
+          +(ui.acct?'<div class="menu" role="menu"><p class="menuhead"><b>'+esc(myProfile().name)+(isEditor()?' \u00b7 admin':isProducer()?' \u00b7 producer':' \u00b7 view only')+'</b><br><span>'+(auth.idle>=1440?'Stays signed in for '+esc(idleWords())+'.':'Signs out by itself after '+esc(idleWords())+' without use.')+'</span></p>'
             +'<button type="button" role="menuitem" data-act="logout" class="del"><b>Sign out</b><span>On this device</span></button></div>':'')+'</div>'
         :'<button type="button" class="btn ghost wide" data-act="login"><span aria-hidden="true">\uD83D\uDD12</span> Sign in</button>'):'');
     document.getElementById('stats').innerHTML+=signed?'<div class="mode">Signed in</div>':'';
@@ -1599,7 +1619,7 @@
     var m=document.getElementById('main');
     if(ui.view==='admin'){m.innerHTML=renderAdmin();return}
     if(ui.view==='me'){m.innerHTML=renderMe();return}
-    m.innerHTML=renderRepeats()+(ui.view==='scenes'?renderScenes():renderDays());
+    m.innerHTML=(ui.view==='scenes'&&isEditor()?missingBar():'')+renderRepeats()+(ui.view==='scenes'?renderScenes():renderDays());
   }
   function renderAll(){renderHeader();renderStatus();renderAnswer();renderControls();renderMain()}
 
@@ -1633,6 +1653,7 @@
     if(ui.menu||ui.acct){ui.menu=false;ui.acct=false;renderHeader()}
     if(act==='drive'){checkDrive();return}
     if(act==='show-decided'){ui.showDecided=!ui.showDecided;renderMain();return}
+    if(act==='dq-clear'){ui.dq='';var fd=document.getElementById('f-day');if(fd)fd.value='';renderMain();return}
     if(act==='export'){exportPost();return}
     if(act==='retry-save'){flushAll();renderSaveState();return}
     if(act==='goto-air'){var ge=airingEp()||upNextEp();if(ge){setSeason(seasonOf(ge));post.openEp=ge;renderControls();renderPostKeep(0,true);var row=document.getElementById('pe'+ge);if(row)row.scrollIntoView({block:'center',behavior:'smooth'})}return}
@@ -1715,7 +1736,7 @@
     admin.activity=null;ui.confirmDel=null;ui.menu=false;ui.acct=false;
     if(ui.view==='post'||ui.view==='admin'||ui.view==='me')ui.view='scenes';
     closeDlg();renderAll();
-    if(why==='idle'||why==='expired')openDlg('<div class="dlgbody"><h2 id="dlg-title">Signed out</h2><p>'+(why==='idle'?'You were signed out after '+esc(mins)+' minutes without using the app.':'Your sign-in ended. This happens after '+esc(mins)+' minutes without use, after 12 hours, or when the master password is changed.')+'</p><p class="muted">Anyone can still see scenes and daily reports. Sign in again to make changes.</p><div class="dlgacts"><button type="button" class="btn" data-dlg="close">OK</button><button type="button" class="btn primary" data-act="login" data-dlg="relogin">Sign in again</button></div></div>');
+    if(why==='idle'||why==='expired')openDlg('<div class="dlgbody"><h2 id="dlg-title">Signed out</h2><p>'+(why==='idle'?'You were signed out after '+esc(mins>=1440?Math.round(mins/1440)+' days':mins+' minutes')+' without using the app.':'Your sign-in ended. This happens '+(mins>=1440?Math.round(mins/1440)+' days after signing in':'after '+esc(mins)+' minutes without use')+', or when the password is changed or someone taps Sign everyone out.')+'</p><p class="muted">Anyone can still see scenes and daily reports. Sign in again to make changes.</p><div class="dlgacts"><button type="button" class="btn" data-dlg="close">OK</button><button type="button" class="btn primary" data-act="login" data-dlg="relogin">Sign in again</button></div></div>');
     else toast('Signed out on this device');
   }
   /* Real use (taps, typing, scrolling) keeps the sign-in alive. Background refreshes do not. */
@@ -1725,6 +1746,7 @@
     lastAct=now;
     if(auth.token&&now-lastPing>5*60000){lastPing=now;callScript({action:'touch'})}
   }
+  function idleWords(){var m=+auth.idle||30;return m>=1440?Math.round(m/1440)+' day'+(Math.round(m/1440)===1?'':'s'):m+' minutes'}
   function idleCheck(){
     if(!auth.token)return;
     var stored=0;try{stored=+localStorage.getItem('njw-last')||0}catch(e){}
